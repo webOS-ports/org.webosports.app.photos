@@ -8,6 +8,7 @@
 # FakeEngine for the video engine.
 #
 #   tst_library  the logic in qml/js/Library.js
+#   tst_edit     the picture editor's arithmetic, qml/js/Edit.js
 #   tst_store    PhotoStore against FakeBus
 #   tst_ui       the whole app, once per screen in PROFILES - by default the
 #                TouchPad, the mindphone, the Q25 and the radon (720x1600, with
@@ -34,7 +35,7 @@
 # Ubuntu that one is often qtchooser's wrapper, which runs Qt 5's.
 COMPONENTS=${COMPONENTS:-../../luneos-components}
 PROFILES=${PROFILES:-tp mindphone q25 radon tissot-land sargo-land radon-land}
-TESTS=${TESTS-tst_library.qml tst_store.qml}
+TESTS=${TESTS-tst_library.qml tst_edit.qml tst_store.qml}
 UI_TESTS=${UI_TESTS-tst_ui.qml}
 if [ -z "${QMLTESTRUNNER:-}" ]; then
     for candidate in /usr/lib/qt6/bin/qmltestrunner \
@@ -61,7 +62,9 @@ COMPONENTS=$(cd "$COMPONENTS" && pwd)
 
 CONF=$(mktemp -d)
 trap 'rm -rf "$CONF"' EXIT
-mkdir -p ../build/test-output/ui
+# The editor's copies of a run before are not kept.
+rm -rf ../build/test-output/edit
+mkdir -p ../build/test-output/ui ../build/test-output/edit
 
 run() {
     rm -rf "$CONF/config" "$CONF/cache"

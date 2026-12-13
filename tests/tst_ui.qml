@@ -40,6 +40,9 @@ TestCase {
     readonly property string root: decodeURIComponent(Qt.resolvedUrl("data").toString().replace(/^file:\/\//, ""))
     readonly property string shotDir: decodeURIComponent(Qt.resolvedUrl("../build/test-output/ui").toString()
                                                          .replace(/^file:\/\//, ""))
+    // The editor's copies (tests/run-tests.sh makes the folder).
+    readonly property string editDir: decodeURIComponent(Qt.resolvedUrl("../build/test-output/edit").toString()
+                                                         .replace(/^file:\/\//, ""))
     property var app: null
     property string profile: Settings.profileName
     property int quits: 0
@@ -550,7 +553,7 @@ TestCase {
         // More: Set As Wallpaper.
         tap(find("moreButton"));
         tryVerify(function() { return app.sheet.shown; });
-        compare(app.sheet.choices.map(function(c) { return c.label; }), ["Add to Album", "Set As Wallpaper"]);
+        compare(app.sheet.choices.map(function(c) { return c.label; }), ["Add to Album", "Set As Wallpaper", "Edit"]);
         verifySheetSettled(app.sheet);
         shot("picture-more");
         choose("Set As Wallpaper");
@@ -1329,5 +1332,275 @@ TestCase {
         }), Fixtures.videos());
         tryVerify(function() { return /forest\.png$/.test(find("item-img-h1").modelData.path); }, 1000, "the cell's picture follows its entry");
         app.closeAlbum();
+    }
+
+    // --- the editor ---------------------------------------------------------------
+
+    // A picture of four colours, 200 x 100: red, green / blue, white.
+    function makeQuad(path) {
+        var quad = Qt.createQmlObject('import QtQuick; Grid { columns: 2; '
+            + 'Rectangle { width: 100; height: 50; color: "#ff0000" } Rectangle { width: 100; height: 50; color: "#00ff00" } '
+            + 'Rectangle { width: 100; height: 50; color: "#0000ff" } Rectangle { width: 100; height: 50; color: "#ffffff" } }',
+            app.contentItem);
+        var done = false;
+        verify(quad.grabToImage(function(r) { verify(r.saveToFile(path)); done = true; }));
+        tryVerify(function() { return done; }, 5000, "the four colours saved");
+        quad.destroy();
+    }
+
+    // The pixels of a file: { width, height, at(x, y) -> [r, g, b] }.
+    function pixelsOf(path) {
+        var canvas = Qt.createQmlObject('import QtQuick; Canvas { width: 1; height: 1 }', app.contentItem);
+        tryVerify(function() { return canvas.available; }, 2000, "the canvas is ready");
+        var url = "file://" + path;
+        canvas.unloadImage(url);
+        canvas.loadImage(url);
+        tryVerify(function() { return canvas.isImageLoaded(url); }, 5000, "loaded " + path);
+        var data = canvas.getContext("2d").createImageData(url);
+        canvas.unloadImage(url);
+        canvas.destroy();
+        return { width: data.width, height: data.height, at: function(x, y) {
+            var i = (y * data.width + x) * 4;
+            return [data.data[i], data.data[i + 1], data.data[i + 2]];
+        } };
+    }
+
+    function near(actual, expected, msg) {
+        for (var i = 0; i < 3; i++)
+            verify(Math.abs(actual[i] - expected[i]) <= 8, msg + ": " + JSON.stringify(actual) + " is not "
+                                                          + JSON.stringify(expected));
+    }
+
+    readonly property var red: [255, 0, 0]
+    readonly property var green: [0, 255, 0]
+    readonly property var blue: [0, 0, 255]
+    readonly property var white: [255, 255, 255]
+
+    property string savedPath: ""
+
+    function openEditor(path) {
+        verify(app.editor.open({ _id: "quad", mediaType: "image", type: "local", accountId: "", path: path }));
+        tryCompare(find("editScreenStage"), "status", Image.Ready, 5000);
+        verify(app.fullScreen);
+    }
+
+    // Saved with the Save button: the copy's pixels.
+    function saveEdit() {
+        savedPath = "";
+        tap(find("editSaveButton"));
+        tryVerify(function() { return savedPath !== ""; }, 10000, "saved");
+        verify(!app.editor.isOpen, "the editor closes");
+        verify(savedPath.indexOf(editDir + "/quad_edited_") === 0, savedPath);
+        verify(/\.png$/.test(savedPath), "a PNG stays a PNG");
+        return pixelsOf(savedPath);
+    }
+
+    // The four corners' colours of a copy, the size it should be.
+    function quadrants(p, w, h, tl, tr, bl, br, what) {
+        compare(p.width, w, what + " width");
+        compare(p.height, h, what + " height");
+        near(p.at(Math.floor(w / 4), Math.floor(h / 4)), tl, what + " top left");
+        near(p.at(Math.floor(w * 3 / 4), Math.floor(h / 4)), tr, what + " top right");
+        near(p.at(Math.floor(w / 4), Math.floor(h * 3 / 4)), bl, what + " bottom left");
+        near(p.at(Math.floor(w * 3 / 4), Math.floor(h * 3 / 4)), br, what + " bottom right");
+    }
+
+    function test_23_edit() {
+        startApp();
+        var quad = editDir + "/quad.png";
+        makeQuad(quad);
+        quadrants(pixelsOf(quad), 200, 100, red, green, blue, white, "the picture");
+        app.editor.folderOverride = editDir;
+        var seconds = 0;
+        app.editor.clock = function() { return new Date(2026, 0, 1, 0, 0, seconds++); };
+        app.editor.saved.connect(function(path) { test.savedPath = path; });
+
+        // Turned right: what was bottom left is top left.
+        openEditor(quad);
+        verify(!find("editSaveButton").enabled, "nothing to save yet");
+        verify(!app.libraryGrid.visible && !app.panel.visible, "what is under it is not drawn");
+        // The action sheet's slide when the window took its size, gone.
+        wait(300);
+        shot("edit");
+        tap(find("rotateRightButton"));
+        verify(find("editSaveButton").enabled);
+        quadrants(saveEdit(), 100, 200, blue, red, white, green, "turned right");
+
+        // Left, mirror, flip.
+        openEditor(quad);
+        tap(find("rotateLeftButton"));
+        quadrants(saveEdit(), 100, 200, green, white, red, blue, "turned left");
+        openEditor(quad);
+        tap(find("mirrorButton"));
+        quadrants(saveEdit(), 200, 100, green, red, white, blue, "mirrored");
+        openEditor(quad);
+        tap(find("flipButton"));
+        quadrants(saveEdit(), 200, 100, blue, white, red, green, "flipped");
+        // Turned, then mirrored: mirrored as it is shown.
+        openEditor(quad);
+        tap(find("rotateRightButton"));
+        tap(find("mirrorButton"));
+        quadrants(saveEdit(), 100, 200, red, blue, green, white, "turned right and mirrored");
+
+        // Cropped: the bottom right corner dragged to the middle keeps red.
+        openEditor(quad);
+        tap(find("mode_crop"));
+        // In the layer's own place: the handle moves under the finger.
+        var layer = find("cropLayer");
+        verify(find("cropBottomRight").visible);
+        var w = layer.width, h = layer.height;
+        mousePress(layer, w - 1, h - 1);
+        for (var i = 1; i <= 5; i++)
+            mouseMove(layer, w - 1 - w / 10 * i, h - 1 - h / 10 * i);
+        mouseRelease(layer, w / 2 - 1, h / 2 - 1);
+        verify(Math.abs(app.editor.edit.crop.w - 0.5) < 0.05 && Math.abs(app.editor.edit.crop.h - 0.5) < 0.05,
+               "half of each side: " + JSON.stringify(app.editor.edit.crop));
+        shot("edit-crop");
+        // Made exact, then the right half: green above white.
+        app.editor.setCrop({ x: 0.5, y: 0, w: 0.5, h: 1 });
+        var p = saveEdit();
+        compare(p.width, 100);
+        compare(p.height, 100);
+        near(p.at(50, 25), green, "the right half, top");
+        near(p.at(50, 75), white, "the right half, bottom");
+
+        // Square: the largest in the middle; turned, it is still in the middle.
+        openEditor(quad);
+        tap(find("mode_crop"));
+        tap(find("crop_square"));
+        compare(app.editor.edit.crop, { x: 0.25, y: 0, w: 0.5, h: 1 });
+        tap(find("mode_rotate"));
+        tap(find("rotateRightButton"));
+        p = saveEdit();
+        compare(p.width, 100);
+        compare(p.height, 100);
+        near(p.at(25, 25), blue, "square, turned: top left");
+        near(p.at(75, 25), red, "square, turned: top right");
+
+        // Reset: back to nothing to save.
+        openEditor(quad);
+        tap(find("rotateRightButton"));
+        tap(find("editResetButton"));
+        compare(app.editor.edit.turns, 0);
+        verify(!find("editSaveButton").enabled);
+        // Back with nothing changed: closed, not asked.
+        back();
+        verify(!app.editor.isOpen);
+        verify(!app.confirm.opened);
+
+        // Back with changes: asked; kept on Cancel, gone on Discard, nothing saved.
+        openEditor(quad);
+        tap(find("flipButton"));
+        savedPath = "";
+        back();
+        verify(app.confirm.opened);
+        compare(app.confirm.title, "Discard Changes");
+        cancel(app.confirm);
+        verify(app.editor.isOpen);
+        tap(find("editBackButton"));
+        accept(app.confirm);
+        verify(!app.editor.isOpen);
+        compare(savedPath, "");
+
+        // A file that cannot be written: said, and the editor stays.
+        openEditor(quad);
+        tap(find("mirrorButton"));
+        app.editor.folderOverride = editDir + "/no such folder";
+        var failedText = "";
+        app.editor.failed.connect(function(text) { failedText = text; });
+        tap(find("editSaveButton"));
+        tryVerify(function() { return failedText !== ""; }, 10000, "failed");
+        compare(failedText, "The picture could not be saved.");
+        verify(app.editor.isOpen);
+        verify(find("editSaveButton").enabled, "it can be tried again");
+        app.editor.close();
+    }
+
+    // The effects and sliders are drawn by MultiEffect, a shader: Qt's software renderer
+    // (QT_QPA_PLATFORM=offscreen with no QT_QUICK_BACKEND) draws nothing for it.
+    function test_25_editEffects() {
+        startApp();
+        if (app.contentItem.GraphicsInfo.api === GraphicsInfo.Software)
+            skip("MultiEffect needs the graphics card: run with QT_QUICK_BACKEND=rhi");
+        var quad = editDir + "/quad.png";
+        makeQuad(quad);
+        app.editor.folderOverride = editDir;
+        var seconds = 0;
+        app.editor.clock = function() { return new Date(2026, 0, 2, 0, 0, seconds++); };
+        app.editor.saved.connect(function(path) { test.savedPath = path; });
+
+        // Black & white: no colour left.
+        openEditor(quad);
+        tap(find("mode_effects"));
+        var bw = find("effect_bw");
+        tryVerify(function() { return bw.visible; });
+        tap(bw);
+        compare(app.editor.edit.effect, "bw");
+        find("editEffect");
+        wait(200);
+        shot("edit-effects");
+        var p = saveEdit();
+        compare(p.width, 200);
+        var grey = p.at(50, 25);
+        verify(Math.abs(grey[0] - grey[1]) <= 3 && Math.abs(grey[1] - grey[2]) <= 3, "red made grey: " + JSON.stringify(grey));
+        verify(grey[0] > 20 && grey[0] < 235, "not black nor white: " + JSON.stringify(grey));
+
+        // Brighter: a slider.
+        openEditor(quad);
+        tap(find("mode_adjust"));
+        app.editor.setAdjust("brightness", 0.5);
+        compare(find("slider_brightness").value, 0.5, "the slider follows");
+        shot("edit-adjust");
+        p = saveEdit();
+        var bright = p.at(150, 75);
+        near(bright, white, "white stays white");
+        var blueBright = p.at(50, 75);
+        verify(blueBright[0] > 60 && blueBright[1] > 60, "blue made brighter: " + JSON.stringify(blueBright));
+
+        // Sepia: a brown tint, darker where the picture is.
+        openEditor(quad);
+        tap(find("mode_effects"));
+        tap(find("effect_sepia"));
+        p = saveEdit();
+        var sepia = p.at(50, 75);
+        verify(sepia[0] > sepia[1] && sepia[1] > sepia[2], "blue made brown: " + JSON.stringify(sepia));
+    }
+
+    // From a picture's More: Edit, for the device's pictures, not videos.
+    function test_24_editFromPicture() {
+        startApp();
+        app.openPicture("alb-holiday", "img-h1", false);
+        tap(find("moreButton"));
+        choose("Edit");
+        verify(app.editor.isOpen);
+        compare(app.editor.item._id, "img-h1");
+        tryCompare(find("editScreenStage"), "status", Image.Ready, 5000);
+        verify(!app.picture.visible, "the picture under it is not drawn");
+        verify(app.fullScreen);
+        back();
+        verify(!app.editor.isOpen);
+        verify(app.picture.isOpen && app.picture.visible, "back on the picture");
+        // Turned and saved, as JPEG, beside it (here: in the tests' folder); said over the picture.
+        tap(find("moreButton"));
+        choose("Edit");
+        tryCompare(find("editScreenStage"), "status", Image.Ready, 5000);
+        app.editor.folderOverride = editDir;
+        savedPath = "";
+        app.editor.saved.connect(function(path) { test.savedPath = path; });
+        tap(find("rotateLeftButton"));
+        tap(find("editSaveButton"));
+        tryVerify(function() { return savedPath !== ""; }, 10000, "saved");
+        verify(/\/beach_edited_\d{8}_\d{6}\.jpg$/.test(savedPath), savedPath);
+        verify(app.picture.visible);
+        compare(find("toast").text, "Saved as " + Library.basename(savedPath));
+        var p = pixelsOf(savedPath);
+        compare(p.width, 600, "800 x 600, turned");
+        compare(p.height, 800);
+        // A video: no Edit.
+        app.picture.show("vid-h");
+        tap(find("moreButton"));
+        tryVerify(function() { return app.sheet.shown; });
+        verify(app.sheet.choices.every(function(c) { return c.label !== "Edit"; }), "no Edit for a video");
+        app.sheet.back();
     }
 }

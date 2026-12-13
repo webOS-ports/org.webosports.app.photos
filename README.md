@@ -113,8 +113,22 @@ The pictures are LuneOS's default wallpapers, made into a demo library;
   to three times), and drag about.
 - A tap shows the bar: Slideshow from here, Share (email), Comments where
   the account has them, Print, Delete, and More: Add to Album, Set As
-  Wallpaper.
+  Wallpaper, Edit.
 - Videos play in place, with their own bar.
+
+**Editing**
+
+- More > Edit, for the device's pictures: rotate left or right, mirror,
+  flip; crop, free or square or in the picture's own shape, with a handle
+  at each corner; brightness, contrast and colour; and the effects Black &
+  White, Sepia, Vivid, Fade, Warm and Cool.
+- Saved as a copy beside the picture, `<name>_edited_<date>_<time>.jpg`
+  (a PNG stays a PNG), never over it; the media indexer finds the copy
+  and the album shows it. Back with changes asks before they go.
+- The copy is drawn by the graphics card with Qt Quick's `MultiEffect`,
+  at the picture's size up to 4096 pixels a side, and written by Qt:
+  JPEG at Qt's own quality, without the picture's EXIF (a camera's turn
+  is done to the pixels).
 
 **Slideshow and exhibition**
 
@@ -180,6 +194,9 @@ luneos-components and `qml` are.
     tests/run-tests.sh
 
 - `tst_library`: the logic in `qml/js/Library.js`.
+- `tst_edit`: the editor's arithmetic in `qml/js/Edit.js` - turns,
+  mirrors and flips with the crop moving along, dragging the crop, the
+  effects, the copy's size and name.
 - `tst_store`: `PhotoStore` against the stand-in bus: the library from
   db8, the photos service, permission, sync, adding, deleting, albums.
 - `tst_ui`: the app itself on the TouchPad (1024x768), the mindphone
@@ -189,10 +206,18 @@ luneos-components and `qml` are.
   1600x720) -
   the library, sources, albums, renaming, new and empty albums, adding
   photos, selecting, adding to an album (a cloud one too), deleting from
-  the cloud, pictures and their actions, comments, video, the slideshow,
+  the cloud, pictures and their actions, editing (copies saved to
+  `build/test-output/edit/` and their pixels checked), comments, video, the slideshow,
   exhibition, launch parameters, the app menu, and two rows of albums
   and of pictures on every screen. Each state is saved to
   `build/test-output/ui/<device>-<state>.png` to look at.
+
+The editor's effects are a shader, which Qt's software renderer (what
+`QT_QPA_PLATFORM=offscreen` uses on its own) does not draw: their test
+is skipped there, and runs with the graphics card on a machine with a
+display:
+
+    QT_QUICK_BACKEND=rhi tests/run-tests.sh
 
 `PROFILES`, `TESTS` and `UI_TESTS` pick what runs, for example
 `PROFILES=q25 TESTS= tests/run-tests.sh`. The same tests are CTest tests:
@@ -218,7 +243,7 @@ them in the run selector.
 
 **Tests:** open `CMakeLists.txt` as well (it builds nothing) and switch
 on CTest in Preferences > Testing. The tests then show in the Tests pane
-and Test Results as `library`, `store`, `ui-tp`, `ui-mindphone`,
+and Test Results as `library`, `edit`, `store`, `ui-tp`, `ui-mindphone`,
 `ui-q25`, `ui-radon`, `ui-tissot-land`, `ui-sargo-land` and
 `ui-radon-land`. Set `LUNEOS_COMPONENTS` or `QMLTESTRUNNER`
 in the CMake configuration if they are not where `tests/run-tests.sh`

@@ -27,6 +27,7 @@ function(photos_test name tests ui_tests profiles)
 endfunction()
 
 photos_test(library tst_library.qml "" "")
+photos_test(edit tst_edit.qml "" "")
 photos_test(store tst_store.qml "" "")
 foreach(profile IN LISTS PHOTOS_PROFILES)
     photos_test(ui-${profile} "" tst_ui.qml ${profile})

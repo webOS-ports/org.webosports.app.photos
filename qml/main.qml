@@ -72,6 +72,7 @@ WebOSWindow {
     property alias libraryGrid: libraryGrid
     property alias albumView: albumView
     property alias picture: pictureView
+    property alias editor: editorView
     property alias slideshow: slideshowView
     property alias appMenu: appMenu
     property alias sheet: sheet
@@ -366,6 +367,11 @@ WebOSWindow {
         });
     }
 
+    // A picture of the device turned, cropped, or with an effect: saved as a copy beside it.
+    function editPicture(item) {
+        editorView.open(item);
+    }
+
     // systemservice crops and scales the picture for the screen and hands
     // back the wallpaper to store as the preference.
     function setWallpaper(item) {
@@ -533,7 +539,7 @@ WebOSWindow {
 
     // The picture full screen covers the status bar and gesture area too;
     // a flick up from the bottom edge still leaves it.
-    readonly property bool fullScreen: pictureView.isOpen || slideshowView.isOpen
+    readonly property bool fullScreen: pictureView.isOpen || slideshowView.isOpen || editorView.isOpen
     WindowFullScreen {
         window: appWindow
         active: appWindow.fullScreen
@@ -565,7 +571,7 @@ WebOSWindow {
         Item {
             id: browser
             anchors.fill: parent
-            visible: !pictureView.isOpen && !slideshowView.isOpen && !prefsView.isOpen
+            visible: !pictureView.isOpen && !slideshowView.isOpen && !prefsView.isOpen && !editorView.isOpen
 
             LibraryPanel {
                 id: libraryPanel
@@ -621,6 +627,16 @@ WebOSWindow {
             id: pictureView
             anchors.fill: parent
             engineSource: appWindow.engineSource
+            // Under the editor: not drawn as well.
+            visible: isOpen && !editorView.isOpen
+            onClosed: root.forceActiveFocus()
+        }
+
+        EditorView {
+            id: editorView
+            anchors.fill: parent
+            onSaved: function(path) { pictureView.flash("Saved as " + Library.basename(path)); }
+            onFailed: function(text) { pictureView.flash(text); }
             onClosed: root.forceActiveFocus()
         }
 
@@ -665,6 +681,8 @@ WebOSWindow {
             return true;
         }
         if (prefsView.handleBack())
+            return true;
+        if (editorView.handleBack())
             return true;
         if (pictureView.handleBack())
             return true;

@@ -25,6 +25,7 @@ import LuneOS.Components 1.0 as LC
 
 import "components"
 import "js/Library.js" as Library
+import "js/Edit.js" as Edit
 
 /*
  * A picture or video full screen (webOS's PictureMode): swiped to the next
@@ -33,8 +34,9 @@ import "js/Library.js" as Library
  * A tap shows or hides the top bar, which goes by itself after six
  * seconds: back to the album, Slideshow from here, Share (email),
  * Comments where the account has them, Print, Delete, and More - Add to
- * Album and Set As Wallpaper. A video has no Slideshow, Comments, Print or
- * wallpaper.
+ * Album, Set As Wallpaper, and Edit for a picture of the device
+ * (EditorView). A video has no Slideshow, Comments, Print, wallpaper or
+ * Edit.
  */
 Rectangle {
     id: view
@@ -344,6 +346,8 @@ Rectangle {
                                      action: function() { appWindow.chooseAlbum([item], view.albumId); } }];
                     if (!view.isVideo)
                         choices.push({ label: "Set As Wallpaper", action: function() { appWindow.setWallpaper(item); } });
+                    if (Edit.canEdit(item))
+                        choices.push({ label: "Edit", action: function() { appWindow.editPicture(item); } });
                     appWindow.sheet.show(Library.basename(item.path), choices);
                 }
             }
