@@ -544,6 +544,12 @@ WebOSWindow {
         window: appWindow
         active: appWindow.fullScreen
     }
+    // The gesture area comes and goes with the picture's bars, over its bottom
+    // edge (luna-next-cardshell's "LuneOS_gestureArea"). Not over a sheet,
+    // which rises from there.
+    readonly property bool gestureAreaShown: pictureView.isOpen && pictureView.barsShown
+                                             && !slideshowView.isOpen && !editorView.isOpen && !sheet.shown
+    onGestureAreaShownChanged: setWindowProperty("LuneOS_gestureArea", gestureAreaShown ? "true" : "false")
 
     // The screen kept on while a video plays or a slideshow runs. Needs
     // "display.operation".

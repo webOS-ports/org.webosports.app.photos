@@ -51,6 +51,8 @@ Rectangle {
     readonly property var current: list.currentIndex >= 0 && list.currentIndex < items.length ? items[list.currentIndex] : null
     readonly property bool isVideo: current !== null && current.mediaType === "video"
     property bool controlsShown: true
+    // A video that is not playing keeps its bar
+    readonly property bool barsShown: controlsShown || (isVideo && !!video && !video.playing)
     property bool commentsOpen: false
     // The video pane of the current item, when it is one.
     property var video: null

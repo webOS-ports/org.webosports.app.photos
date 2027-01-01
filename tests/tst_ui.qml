@@ -542,6 +542,33 @@ TestCase {
         compare(app.albumId, "alb-holiday");
     }
 
+    // The shell's gesture area over the picture, for as long as the bars.
+    function test_09_gestureArea() {
+        function shown() { return app.windowProperties["LuneOS_gestureArea"] === "true"; }
+        startApp();
+        openAlbum("alb-holiday");
+        verify(!shown());
+        mouseClick(listFlowItemAtIndex(find("itemGrid"),0));
+        verify(app.picture.isOpen);
+        verify(shown(), "with the bar");
+        app.sheet.show("", [{ label: "One" }]);
+        verify(!shown(), "not over a sheet");
+        app.sheet.hide();
+        verify(shown());
+        app.picture.toggleControls();
+        verify(!shown());
+        app.picture.showControls();
+        verify(shown());
+        tryVerify(function() { return !shown(); }, 8000, "gone with the bar");
+        find("pictureList").currentIndex = 1;
+        verify(app.picture.isVideo);
+        tryVerify(function() { return !!app.picture.video; });
+        compare(shown(), app.picture.controlsShown || !app.picture.video.playing, "with a video's bar");
+        back();
+        verify(!app.picture.isOpen);
+        verify(!shown());
+    }
+
     function test_10_pictureActions() {
         startApp();
         app.openPicture("alb-holiday", "img-h1", false);

@@ -149,6 +149,8 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
+        // Above the gesture area, which is there with the bars
+        anchors.bottomMargin: Units.gu(4)
         height: Units.gu(8)
         color: "#c0000000"
         opacity: pane.controlsShown || !pane.playing ? 1 : 0
